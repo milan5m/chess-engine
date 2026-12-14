@@ -3,6 +3,7 @@
     python -m chess_engine              # UCI mode (for GUIs and lichess-bot)
     python -m chess_engine play         # play against the engine in the terminal
     python -m chess_engine bench        # fixed-depth benchmark (speed check)
+    python -m chess_engine lichess      # play on lichess.org as a bot (needs LICHESS_TOKEN)
 """
 
 from __future__ import annotations
@@ -38,6 +39,31 @@ def bench(depth: int) -> None:
     print(f"\nTotal: {total_nodes} nodes in {elapsed:.2f}s = {int(total_nodes / elapsed)} nodes/s")
 
 
+def run_lichess(args: argparse.Namespace) -> None:
+    import logging
+    import os
+
+    from .lichess import BotConfig, LichessBot, LichessClient
+
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if args.log_file:
+        handlers.append(logging.FileHandler(args.log_file, encoding="utf-8"))
+    logging.basicConfig(level=logging.INFO, handlers=handlers,
+                        format="%(asctime)s %(levelname)-7s %(message)s")
+    logging.getLogger("chess.engine").setLevel(logging.WARNING)
+
+    token = os.environ.get("LICHESS_TOKEN")
+    if not token:
+        raise SystemExit("Set the environment variable LICHESS_TOKEN to the bot's API token "
+                         "(scope bot:play): https://lichess.org/account/oauth/token")
+    config = BotConfig(max_games=args.max_games, matchmaking=args.matchmaking)
+    bot = LichessBot(LichessClient(token), config)
+    try:
+        bot.run()
+    except KeyboardInterrupt:
+        logging.info("stopped by user")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="chess_engine", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -50,6 +76,12 @@ def main() -> None:
                              help="engine thinking time per move in seconds (default: 3)")
     bench_parser = sub.add_parser("bench", help="search benchmark positions to a fixed depth")
     bench_parser.add_argument("--depth", type=int, default=6)
+    lichess_parser = sub.add_parser("lichess", help="play on lichess.org as a bot")
+    lichess_parser.add_argument("--max-games", type=int, default=2,
+                                help="number of games to play at the same time (default: 2)")
+    lichess_parser.add_argument("--matchmaking", action="store_true",
+                                help="challenge other online bots when idle")
+    lichess_parser.add_argument("--log-file", help="also write the log to this file")
     args = parser.parse_args()
 
     if args.command == "play":
@@ -58,6 +90,8 @@ def main() -> None:
         play(color, args.time)
     elif args.command == "bench":
         bench(args.depth)
+    elif args.command == "lichess":
+        run_lichess(args)
     else:
         from .uci import main as uci_main
         uci_main()

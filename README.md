@@ -8,7 +8,9 @@ A chess engine written from scratch in Python. It searches with its own
 public [Lichess database](https://database.lichess.org/). It plays live as
 **[Milan-Bot](https://lichess.org/@/Milan-Bot)** on Lichess and gets a real rating there.
 
-> **Status:** Phase 1 (core engine) is done. See the [roadmap](#roadmap).
+> **Status:** Phase 1 (core engine) and phase 2 (Lichess bot) are done. See the [roadmap](#roadmap).
+>
+> **Play against it:** [challenge Milan-Bot on Lichess](https://lichess.org/?user=Milan-Bot#friend) (standard chess, 1+0 up to 30+0; it is online while its host is running).
 
 ## Highlights
 
@@ -19,8 +21,9 @@ public [Lichess database](https://database.lichess.org/). It plays live as
 | **Evaluation** | Tapered material + piece-square tables (PeSTO), pluggable interface for the upcoming neural network |
 | **Draw handling** | Repetition, 50-move rule, insufficient material, stalemate |
 | **Time management** | Splits the remaining clock time and increment over the expected number of moves, with a soft and a hard limit and a safety buffer for network lag |
-| **Interfaces** | [UCI protocol](https://backscattering.de/chess/uci/) (works with any chess GUI and `lichess-bot`), terminal game |
-| **Quality** | 100 automated tests, CI on every push, linting with ruff, engine-vs-engine match tool for measuring strength |
+| **Lichess bot** | Own client for the [Lichess Bot API](https://lichess.org/api#tag/Bot): streams events, accepts or declines challenges by configurable rules, plays several games in parallel (one engine process per game), reconnects after network errors, optional matchmaking against other bots |
+| **Interfaces** | [UCI protocol](https://backscattering.de/chess/uci/) (works with any chess GUI), terminal game, Docker image for the bot |
+| **Quality** | 119 automated tests, CI on every push, linting with ruff, engine-vs-engine match tool for measuring strength |
 
 ## Quick start
 
@@ -37,6 +40,31 @@ python -m chess_engine                 # UCI mode, e.g. for Arena or Cute Chess
 python -m chess_engine bench           # speed benchmark
 pytest                                 # run the test suite
 ```
+
+### Running the Lichess bot
+
+1. Create a Lichess account for the bot (it must not have played any games),
+   create an [API token](https://lichess.org/account/oauth/token) with the scope
+   `bot:play` and [upgrade the account to a BOT account](https://lichess.org/api#tag/Bot/operation/botAccountUpgrade).
+2. Start the bot:
+
+```bash
+export LICHESS_TOKEN=lip_...            # never commit this token
+python -m chess_engine lichess                       # accept challenges
+python -m chess_engine lichess --matchmaking         # also challenge other bots when idle
+python -m chess_engine lichess --max-games 1 --log-file bot.log
+```
+
+or with Docker, e.g. on a small always-on server:
+
+```bash
+docker build -t milan-bot .
+docker run -d --restart unless-stopped -e LICHESS_TOKEN=lip_... milan-bot
+```
+
+Which challenges are accepted (variants, time controls, rated/casual,
+humans/bots, number of parallel games) is configured in
+[`lichess/config.py`](src/chess_engine/lichess/config.py).
 
 A terminal game looks like this:
 
@@ -105,7 +133,12 @@ src/chess_engine/
 ├── transposition.py  # transposition table and mate-score handling
 ├── uci.py            # UCI protocol (runs the search in a background thread)
 ├── play.py           # play in the terminal
-└── __main__.py       # command line: uci / play / bench
+├── __main__.py       # command line: uci / play / bench / lichess
+└── lichess/
+    ├── client.py     # Lichess Bot API (HTTP + NDJSON streams, retries)
+    ├── config.py     # bot settings and challenge rules
+    ├── game.py       # plays one game through a UCI engine process
+    └── bot.py        # event loop, challenge handling, matchmaking
 tests/                # unit and integration tests (pytest)
 tools/match.py        # engine-vs-engine matches with Elo estimate
 ```
@@ -139,7 +172,7 @@ python tools/match.py --engine1 "python -m chess_engine" \
 ## Roadmap
 
 - [x] **Phase 1 – Core engine:** search, evaluation, transposition table, UCI, tests
-- [ ] **Phase 2 – Lichess bot:** accept challenges and play live as Milan-Bot
+- [x] **Phase 2 – Lichess bot:** accept challenges and play live as Milan-Bot
 - [ ] **Phase 3 – Data:** download and preprocess millions of evaluated positions from the Lichess database
 - [ ] **Phase 4 – Neural network:** train an evaluation network with PyTorch (CPU only), measure each new version against the previous one
 - [ ] **Phase 5 – Presentation:** training curves, rating history, demo
