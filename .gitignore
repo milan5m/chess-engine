@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Large data and model files (phase 3/4) are not committed
+data/
+*.pgn
+*.zst
+*.pt
