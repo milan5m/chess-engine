@@ -1,1 +1,137 @@
-# chess-engine
+# MilanBot – a chess engine with a (soon) neural evaluation
+
+[![tests](https://github.com/milan5m/chess-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/milan5m/chess-engine/actions/workflows/tests.yml)
+
+A chess engine written from scratch in Python. It searches with its own
+**alpha-beta search** and – in a later phase – evaluates positions with a
+**neural network trained in PyTorch** on millions of positions from the
+public [Lichess database](https://database.lichess.org/). It plays live as
+**[Milan-Bot](https://lichess.org/@/Milan-Bot)** on Lichess and gets a real rating there.
+
+> **Status:** Phase 1 (core engine) is done. See the [roadmap](#roadmap).
+
+## Highlights
+
+| | |
+|---|---|
+| **Search** | Negamax alpha-beta with principal variation search, iterative deepening, quiescence search, null-move pruning, late move reductions, check extensions, mate-distance pruning |
+| **Move ordering** | Transposition-table move, MVV-LVA captures, killer moves, history heuristic |
+| **Evaluation** | Tapered material + piece-square tables (PeSTO), pluggable interface for the upcoming neural network |
+| **Draw handling** | Repetition, 50-move rule, insufficient material, stalemate |
+| **Time management** | Splits the remaining clock time and increment over the expected number of moves, with a soft and a hard limit and a safety buffer for network lag |
+| **Interfaces** | [UCI protocol](https://backscattering.de/chess/uci/) (works with any chess GUI and `lichess-bot`), terminal game |
+| **Quality** | 100 automated tests, CI on every push, linting with ruff, engine-vs-engine match tool for measuring strength |
+
+## Quick start
+
+Requires Python 3.10+.
+
+```bash
+git clone https://github.com/milan5m/chess-engine.git
+cd chess-engine
+pip install -e ".[dev]"
+
+python -m chess_engine play            # play against the engine in the terminal
+python -m chess_engine play --color black --time 5
+python -m chess_engine                 # UCI mode, e.g. for Arena or Cute Chess
+python -m chess_engine bench           # speed benchmark
+pytest                                 # run the test suite
+```
+
+A terminal game looks like this:
+
+```
+8 ♜ ♞ ♝ ♛ ♚ ♝ · ♜
+7 ♟ ♟ ♟ ♟ · ♟ ♟ ♟
+6 · · · · · ♞ · ·
+5 · · · · ♟ · · ·
+4 · · · · ♙ · · ·
+3 · · · · · ♘ · ·
+2 ♙ ♙ ♙ ♙ · ♙ ♙ ♙
+1 ♖ ♘ ♗ ♕ ♔ ♗ · ♖
+  a b c d e f g h
+
+Your move: Nxe5
+```
+
+## How it works
+
+A chess engine has two jobs: **look ahead** (search) and **judge a position**
+(evaluation).
+
+### Search
+
+The engine builds a tree of possible moves and counter-moves. Since the tree
+grows exponentially (≈35 moves per position), the important part is to
+*not* look at most of it:
+
+1. **Alpha-beta pruning** skips moves that cannot change the result: once a
+   move is refuted, it is not necessary to find out *how badly* it loses.
+   With perfect move ordering this searches ≈√N instead of N positions.
+2. **Move ordering** makes alpha-beta efficient: captures of valuable pieces
+   first, then "killer moves" that were good in sibling positions, then moves
+   that were often good earlier (history heuristic).
+3. **Iterative deepening** searches depth 1, 2, 3, … until the time is used
+   up. This sounds wasteful but is faster overall, because every iteration
+   fills the **transposition table**, a cache of already analysed positions
+   and their best moves, which makes the next iteration's ordering nearly perfect.
+4. **Quiescence search** continues with captures at the end of the main
+   search, so the engine never stops calculating in the middle of an exchange.
+5. **Null-move pruning** and **late move reductions** spend less effort on
+   moves that are very likely bad, which roughly doubles the reachable depth.
+
+### Evaluation
+
+Currently a classical evaluation: material plus a bonus or penalty for every
+piece depending on its square (e.g. knights in the centre, king safe in the
+corner during the middlegame but active in the endgame). The engine blends
+middlegame and endgame values depending on how much material is left.
+
+In phase 4 this will be replaced by a neural network. The search only
+depends on a tiny interface, so swapping it is a one-line change:
+
+```python
+class Evaluator(Protocol):
+    def evaluate(self, board: chess.Board) -> int:  # centipawns, side to move
+        ...
+```
+
+### Code structure
+
+```
+src/chess_engine/
+├── evaluation.py     # material + piece-square tables, Evaluator interface
+├── search.py         # alpha-beta search, move ordering, time management
+├── transposition.py  # transposition table and mate-score handling
+├── uci.py            # UCI protocol (runs the search in a background thread)
+├── play.py           # play in the terminal
+└── __main__.py       # command line: uci / play / bench
+tests/                # unit and integration tests (pytest)
+tools/match.py        # engine-vs-engine matches with Elo estimate
+```
+
+Move generation and board representation come from the excellent
+[python-chess](https://github.com/niklasf/python-chess) library; everything
+that decides *which* move to play is implemented in this repository.
+
+## Strength
+
+STRENGTH_PLACEHOLDER
+
+## Roadmap
+
+- [x] **Phase 1 – Core engine:** search, evaluation, transposition table, UCI, tests
+- [ ] **Phase 2 – Lichess bot:** accept challenges and play live as Milan-Bot
+- [ ] **Phase 3 – Data:** download and preprocess millions of evaluated positions from the Lichess database
+- [ ] **Phase 4 – Neural network:** train an evaluation network with PyTorch (CPU only), measure each new version against the previous one
+- [ ] **Phase 5 – Presentation:** training curves, rating history, demo
+
+## Credits
+
+* Piece-square tables: PeSTO by Ronald Friederich
+* Board representation and move generation: [python-chess](https://github.com/niklasf/python-chess)
+* Search techniques: the [Chess Programming Wiki](https://www.chessprogramming.org/)
+
+## License
+
+MIT
