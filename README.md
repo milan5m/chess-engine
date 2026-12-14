@@ -23,7 +23,7 @@ public [Lichess database](https://database.lichess.org/). It plays live as
 | **Time management** | Splits the remaining clock time and increment over the expected number of moves, with a soft and a hard limit and a safety buffer for network lag |
 | **Lichess bot** | Own client for the [Lichess Bot API](https://lichess.org/api#tag/Bot): streams events, accepts or declines challenges by configurable rules, plays several games in parallel (one engine process per game), reconnects after network errors, optional matchmaking against other bots |
 | **Interfaces** | [UCI protocol](https://backscattering.de/chess/uci/) (works with any chess GUI), terminal game, one-command server deployment with Docker |
-| **Quality** | 121 automated tests, CI on every push, linting with ruff, engine-vs-engine match tool for measuring strength |
+| **Quality** | 123 automated tests, CI on every push, linting with ruff, engine-vs-engine match tool for measuring strength |
 
 ## Quick start
 
@@ -46,14 +46,20 @@ pytest                                 # run the test suite
 1. Create a Lichess account for the bot (it must not have played any games),
    create an [API token](https://lichess.org/account/oauth/token) with the scope
    `bot:play` and [upgrade the account to a BOT account](https://lichess.org/api#tag/Bot/operation/botAccountUpgrade).
-2. Start the bot:
+2. Start the bot. On Windows, simply double-click **`start-bot.bat`**; on
+   macOS/Linux run `./start-bot.sh`. Both install the dependencies, ask for the
+   token (hidden input, never stored) and start the bot with matchmaking.
+   Or start it by hand:
 
 ```bash
-export LICHESS_TOKEN=lip_...            # never commit this token
+export LICHESS_TOKEN=lip_...            # optional, otherwise the bot asks; never commit it
 python -m chess_engine lichess                       # accept challenges
 python -m chess_engine lichess --matchmaking         # also challenge other bots when idle
 python -m chess_engine lichess --max-games 1 --log-file bot.log
 ```
+
+While it runs, the computer is kept from going to sleep (Windows, macOS).
+Press Ctrl+C once to stop after the running games, twice to stop immediately.
 
 ### Running the bot 24/7 on a server
 
@@ -154,7 +160,8 @@ src/chess_engine/
     ├── client.py     # Lichess Bot API (HTTP + NDJSON streams, retries)
     ├── config.py     # bot settings and challenge rules
     ├── game.py       # plays one game through a UCI engine process
-    └── bot.py        # event loop, challenge handling, matchmaking
+    ├── bot.py        # event loop, challenge handling, matchmaking
+    └── runner.py     # command line start: token prompt, signals, keep-awake
 tests/                # unit and integration tests (pytest)
 tools/match.py        # engine-vs-engine matches with Elo estimate
 ```

@@ -39,39 +39,6 @@ def bench(depth: int) -> None:
     print(f"\nTotal: {total_nodes} nodes in {elapsed:.2f}s = {int(total_nodes / elapsed)} nodes/s")
 
 
-def run_lichess(args: argparse.Namespace) -> None:
-    import logging
-    import os
-    import signal
-
-    from .lichess import BotConfig, LichessBot, LichessClient
-
-    handlers: list[logging.Handler] = [logging.StreamHandler()]
-    if args.log_file:
-        handlers.append(logging.FileHandler(args.log_file, encoding="utf-8"))
-    logging.basicConfig(level=logging.INFO, handlers=handlers,
-                        format="%(asctime)s %(levelname)-7s %(message)s")
-    logging.getLogger("chess.engine").setLevel(logging.WARNING)
-
-    token = os.environ.get("LICHESS_TOKEN")
-    if not token:
-        raise SystemExit("Set the environment variable LICHESS_TOKEN to the bot's API token "
-                         "(scope bot:play): https://lichess.org/account/oauth/token")
-    config = BotConfig(max_games=args.max_games, matchmaking=args.matchmaking)
-    bot = LichessBot(LichessClient(token), config)
-
-    # First Ctrl+C / SIGTERM (e.g. "docker stop"): finish running games.
-    # A second one exits immediately.
-    def on_signal(signum: int, _frame: object) -> None:
-        if bot.stopping:
-            raise SystemExit(1)
-        bot.shutdown()
-
-    signal.signal(signal.SIGINT, on_signal)
-    signal.signal(signal.SIGTERM, on_signal)
-    bot.run()
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(prog="chess_engine", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -99,7 +66,8 @@ def main() -> None:
     elif args.command == "bench":
         bench(args.depth)
     elif args.command == "lichess":
-        run_lichess(args)
+        from .lichess.runner import run
+        run(args.max_games, args.matchmaking, args.log_file)
     else:
         from .uci import main as uci_main
         uci_main()

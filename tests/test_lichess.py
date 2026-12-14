@@ -268,3 +268,17 @@ def test_run_waits_for_running_games_before_exiting(bot, monkeypatch):
     finished.set()
     runner.join(2)
     assert not runner.is_alive()      # exits once the game is over
+
+
+def test_token_from_environment(monkeypatch):
+    from chess_engine.lichess.runner import get_token
+    monkeypatch.setenv("LICHESS_TOKEN", " lip_abc \n")
+    assert get_token() == "lip_abc"
+
+
+def test_missing_token_without_terminal_fails_clearly(monkeypatch):
+    from chess_engine.lichess.runner import get_token
+    monkeypatch.delenv("LICHESS_TOKEN", raising=False)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)
+    with pytest.raises(SystemExit, match="LICHESS_TOKEN"):
+        get_token()
