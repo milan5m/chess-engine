@@ -116,7 +116,25 @@ that decides *which* move to play is implemented in this repository.
 
 ## Strength
 
-STRENGTH_PLACEHOLDER
+Measured with [`tools/match.py`](tools/match.py) against Stockfish 16 with
+reduced strength (`UCI_LimitStrength`), 20 s + 0.2 s per game, 12 different
+openings played with both colors, on one CPU core per engine:
+
+| Opponent | Games | Result (W / D / L) | Score | Elo difference |
+|---|---|---|---|---|
+| Stockfish, `UCI_Elo=1320` | 4 | 4 / 0 / 0 | 100 % | clearly stronger |
+| Stockfish, `UCI_Elo=1800` | 24 | 10 / 5 / 9 | 52 % | +14 ± 133 |
+
+So the classical version plays at roughly **1800 Elo on Stockfish's scale**
+(about 50,000 positions per second, search depth 7–9 in a few seconds).
+Stockfish's Elo scale is not the same as a Lichess rating; the real Lichess
+rating will be known once the bot plays there (phase 2).
+
+```bash
+python tools/match.py --engine1 "python -m chess_engine" \
+    --engine2 stockfish --option2 UCI_LimitStrength=true --option2 UCI_Elo=1800 \
+    --games 24 --tc 20+0.2 --concurrency 4
+```
 
 ## Roadmap
 
