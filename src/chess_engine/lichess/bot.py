@@ -28,7 +28,7 @@ class LichessBot:
         self.config = config or BotConfig()
         self.games: dict[str, threading.Thread] = {}
         self._lock = threading.Lock()
-        self._stop = threading.Event()
+        self._stop = threading.Event()       # set when the bot should shut down
         self._last_activity = time.monotonic()
         self._recent_opponents: dict[str, float] = {}
         self.account: dict = {}
@@ -46,6 +46,7 @@ class LichessBot:
     # --- main loop ----------------------------------------------------------------
 
     def run(self) -> None:
+        """Run until :meth:`shutdown` is called, then let running games finish."""
         self.account = self.client.get_account()
         if self.account.get("title") != "BOT":
             raise SystemExit(f"{self.account.get('username')} is not a BOT account. "
@@ -54,7 +55,30 @@ class LichessBot:
 
         if self.config.matchmaking:
             threading.Thread(target=self._matchmaking_loop, daemon=True, name="matchmaking").start()
+        threading.Thread(target=self._event_loop, daemon=True, name="events").start()
 
+        while not self._stop.wait(1):  # short timeout keeps the main thread responsive to signals
+            pass
+        while (running := self.active_games()) > 0:
+            log.info("waiting for %d running game(s) to finish", running)
+            time.sleep(10)
+        log.info("bot stopped")
+
+    @property
+    def stopping(self) -> bool:
+        return self._stop.is_set()
+
+    def shutdown(self) -> None:
+        """Stop gracefully: decline new challenges, finish running games, then exit.
+
+        Used when the server restarts or the bot is updated, so that no game
+        is lost on time because the bot just disappeared.
+        """
+        if not self._stop.is_set():
+            log.info("shutting down: no new games, finishing running ones")
+        self._stop.set()
+
+    def _event_loop(self) -> None:
         backoff = 1
         while not self._stop.is_set():
             try:
@@ -62,15 +86,12 @@ class LichessBot:
                     self.handle_event(event)
                     backoff = 1
                     if self._stop.is_set():
-                        break
+                        return  # running games use their own streams
                 log.info("event stream closed, reconnecting")
-            except (LichessError, OSError, ValueError) as error:
+            except Exception as error:  # keep the bot alive whatever happens
                 log.warning("event stream error: %s", error)
             time.sleep(backoff)
             backoff = min(backoff * 2, 60)
-
-    def stop(self) -> None:
-        self._stop.set()
 
     def handle_event(self, event: dict) -> None:
         kind = event.get("type")
@@ -94,7 +115,10 @@ class LichessBot:
         description = (f"{challenger.get('name')} ({challenger.get('rating')}) "
                        f"{challenge.get('timeControl', {}).get('show', '?')} "
                        f"{'rated' if challenge.get('rated') else 'casual'} {challenge['variant']['key']}")
-        reason = decline_reason(challenge, self.config, self.active_games())
+        if self._stop.is_set():
+            reason = "later"  # shutting down
+        else:
+            reason = decline_reason(challenge, self.config, self.active_games())
         try:
             if reason is None:
                 log.info("accepting challenge from %s", description)

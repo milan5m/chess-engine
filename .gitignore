@@ -13,3 +13,7 @@ data/
 *.pgn
 *.zst
 *.pt
+
+# Server secrets
+deploy/.env
+.env

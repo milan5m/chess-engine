@@ -1,0 +1,17 @@
+# Runs Milan-Bot on a server. Started by setup.sh, updated by update.sh.
+services:
+  bot:
+    build: ..
+    image: milan-bot
+    container_name: milan-bot
+    restart: unless-stopped
+    env_file: .env                 # contains LICHESS_TOKEN (created by setup.sh, never committed)
+    command: ["python", "-m", "chess_engine", "lichess", "--matchmaking", "--max-games", "2"]
+    # On "docker compose down" or an update the bot stops accepting games
+    # and finishes the running ones first. Give it enough time for that.
+    stop_grace_period: 60m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

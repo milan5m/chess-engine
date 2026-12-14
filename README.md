@@ -22,8 +22,8 @@ public [Lichess database](https://database.lichess.org/). It plays live as
 | **Draw handling** | Repetition, 50-move rule, insufficient material, stalemate |
 | **Time management** | Splits the remaining clock time and increment over the expected number of moves, with a soft and a hard limit and a safety buffer for network lag |
 | **Lichess bot** | Own client for the [Lichess Bot API](https://lichess.org/api#tag/Bot): streams events, accepts or declines challenges by configurable rules, plays several games in parallel (one engine process per game), reconnects after network errors, optional matchmaking against other bots |
-| **Interfaces** | [UCI protocol](https://backscattering.de/chess/uci/) (works with any chess GUI), terminal game, Docker image for the bot |
-| **Quality** | 119 automated tests, CI on every push, linting with ruff, engine-vs-engine match tool for measuring strength |
+| **Interfaces** | [UCI protocol](https://backscattering.de/chess/uci/) (works with any chess GUI), terminal game, one-command server deployment with Docker |
+| **Quality** | 121 automated tests, CI on every push, linting with ruff, engine-vs-engine match tool for measuring strength |
 
 ## Quick start
 
@@ -55,12 +55,28 @@ python -m chess_engine lichess --matchmaking         # also challenge other bots
 python -m chess_engine lichess --max-games 1 --log-file bot.log
 ```
 
-or with Docker, e.g. on a small always-on server:
+### Running the bot 24/7 on a server
+
+The bot only plays while the program runs, so for a stable rating it lives
+on a small always-on Linux server (1–2 CPU cores are enough). On a fresh
+Ubuntu/Debian server, run as root:
 
 ```bash
-docker build -t milan-bot .
-docker run -d --restart unless-stopped -e LICHESS_TOKEN=lip_... milan-bot
+curl -fsSL https://raw.githubusercontent.com/milan5m/chess-engine/main/deploy/setup.sh | bash
 ```
+
+[`deploy/setup.sh`](deploy/setup.sh) installs Docker, downloads the code, asks once for the
+token (stored only on the server) and starts the bot with matchmaking via
+[`docker compose`](deploy/docker-compose.yml). It restarts automatically after
+crashes and reboots. Useful commands:
+
+```bash
+docker logs -f milan-bot                    # watch the bot think and play
+bash /opt/chess-engine/deploy/update.sh     # update to the latest version
+```
+
+On shutdown or update the bot declines new challenges and finishes its
+running games first, so no game is lost on time.
 
 Which challenges are accepted (variants, time controls, rated/casual,
 humans/bots, number of parallel games) is configured in

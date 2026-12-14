@@ -245,3 +245,26 @@ def test_client_raises_on_client_errors():
     client = LichessClient("token", session=FakeSession([FakeResponse(404, body={"error": "x"})]))
     with pytest.raises(LichessError):
         client.make_move("game1", "e2e4")
+
+
+def test_shutdown_declines_new_challenges(bot):
+    bot.shutdown()
+    assert bot.stopping
+    bot.handle_event({"type": "challenge", "challenge": make_challenge(id="late")})
+    assert ("decline_challenge", ("late", "later")) in bot.client.calls
+
+
+def test_run_waits_for_running_games_before_exiting(bot, monkeypatch):
+    finished = threading.Event()
+    monkeypatch.setattr(GameHandler, "run", lambda self: finished.wait(5))
+    monkeypatch.setattr(FakeClient, "stream_events", lambda self: iter(()), raising=False)
+    monkeypatch.setattr("chess_engine.lichess.bot.time.sleep", lambda s: finished.wait(0.05))
+    bot.handle_event({"type": "gameStart", "game": {"gameId": "g1"}})
+    bot.shutdown()
+    runner = threading.Thread(target=bot.run)
+    runner.start()
+    runner.join(0.5)
+    assert runner.is_alive()          # still waiting for the game
+    finished.set()
+    runner.join(2)
+    assert not runner.is_alive()      # exits once the game is over

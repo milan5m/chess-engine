@@ -42,6 +42,7 @@ def bench(depth: int) -> None:
 def run_lichess(args: argparse.Namespace) -> None:
     import logging
     import os
+    import signal
 
     from .lichess import BotConfig, LichessBot, LichessClient
 
@@ -58,10 +59,17 @@ def run_lichess(args: argparse.Namespace) -> None:
                          "(scope bot:play): https://lichess.org/account/oauth/token")
     config = BotConfig(max_games=args.max_games, matchmaking=args.matchmaking)
     bot = LichessBot(LichessClient(token), config)
-    try:
-        bot.run()
-    except KeyboardInterrupt:
-        logging.info("stopped by user")
+
+    # First Ctrl+C / SIGTERM (e.g. "docker stop"): finish running games.
+    # A second one exits immediately.
+    def on_signal(signum: int, _frame: object) -> None:
+        if bot.stopping:
+            raise SystemExit(1)
+        bot.shutdown()
+
+    signal.signal(signal.SIGINT, on_signal)
+    signal.signal(signal.SIGTERM, on_signal)
+    bot.run()
 
 
 def main() -> None:
